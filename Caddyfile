@@ -1,0 +1,4 @@
+log.spdarena.online {
+    encode gzip
+    reverse_proxy grafana:3000
+}
