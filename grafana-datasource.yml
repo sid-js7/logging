@@ -6,3 +6,13 @@ datasources:
     access: proxy
     url: http://loki:3100
     isDefault: true
+
+  # The dashboards in dashboards/ refer to this uid.
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    jsonData:
+      # Alloy pushes every 15 s.
+      timeInterval: 15s

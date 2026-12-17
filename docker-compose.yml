@@ -1,4 +1,5 @@
-# Logging server: Loki (storage) + Grafana (UI/alerts) + Caddy (HTTPS)
+# Logging server: Loki (logs) + Prometheus (metrics) + Grafana (UI/alerts)
+# + Caddy (HTTPS)
 #
 # Before starting:
 #   1. Copy .env.example to .env and fill in the values.
@@ -18,6 +19,25 @@ services:
       - loki-data:/loki
     restart: unless-stopped
 
+  # Request counts, response times, CPU and memory of the backend and bot.
+  # Alloy on the API server pushes them to /api/v1/write.
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      # Keep 90 days, but never more than 10 GB on disk (oldest goes first).
+      - --storage.tsdb.retention.time=90d
+      - --storage.tsdb.retention.size=10GB
+      - --web.enable-remote-write-receiver
+    ports:
+      # PRIVATE IP only, like Loki: Prometheus has no login either.
+      - '${LOKI_PRIVATE_IP}:9090:9090'
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    restart: unless-stopped
+
   grafana:
     image: grafana/grafana:latest
     environment:
@@ -30,8 +50,12 @@ services:
     volumes:
       - grafana-data:/var/lib/grafana
       - ./grafana-datasource.yml:/etc/grafana/provisioning/datasources/loki.yml:ro
+      # "GraxArena API & bot" dashboard, loaded at start (dashboards/*.json).
+      - ./grafana-dashboards.yml:/etc/grafana/provisioning/dashboards/default.yml:ro
+      - ./dashboards:/var/lib/grafana/dashboards:ro
     depends_on:
       - loki
+      - prometheus
     restart: unless-stopped
 
   caddy:
@@ -49,6 +73,7 @@ services:
 
 volumes:
   loki-data:
+  prometheus-data:
   grafana-data:
   caddy-data:
   caddy-config:

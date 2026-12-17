@@ -1,0 +1,13 @@
+apiVersion: 1
+
+# Loads every dashboard JSON in ./dashboards (mounted at /var/lib/grafana/dashboards).
+# Edit the JSON files and restart Grafana to change them; changes made in the
+# Grafana UI to these dashboards are not saved (save a copy instead).
+providers:
+  - name: GraxArena
+    folder: GraxArena
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards

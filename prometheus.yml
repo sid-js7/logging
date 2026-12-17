@@ -1,0 +1,10 @@
+# Prometheus on the logging server. It scrapes nothing itself: Grafana Alloy on
+# the API server reads /metrics of the backend and bot and pushes the numbers
+# here by remote write (POST /api/v1/write, enabled in docker-compose.yml).
+# How long data is kept is set in docker-compose.yml (--storage.tsdb.retention.*).
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs: []
