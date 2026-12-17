@@ -1,6 +1,7 @@
 # Logging server
 
-Loki (logs) + Prometheus (metrics) + Grafana + Caddy. UI at **https://log.spdarena.online**.
+Loki (logs) + Prometheus (metrics) + Grafana + Caddy. UI at **https://&lt;SITE_DOMAIN&gt;**.
+Every value (domain, private IP, login, retention) comes from `.env`; see `.env.example`.
 
 ```
 API server (backend + bot + Alloy) ──private network──► this server: Loki :3100       ──┐
@@ -8,17 +9,20 @@ API server (backend + bot + Alloy) ──private network──► this server: L
 ```
 
 - **Logs:** Alloy sends the stdout of every container on the API server to Loki.
-- **Metrics:** the backend and bot serve `/metrics` on an internal port (backend 9464, bot 9465).
+- **Metrics:** the backend and bot serve `/metrics` on an internal port
+  (`BACKEND_METRICS_PORT` and `BOT_METRICS_PORT` in `deploy/.env`).
   Alloy reads them every 15 s and pushes the numbers to Prometheus.
 
 ## Setup
 
-1. **DNS:** create an A record `log.spdarena.online` → this server's **public** IP.
+1. **DNS:** create an A record for your Grafana domain (`SITE_DOMAIN`) → this server's **public** IP.
 2. **Docker:** `curl -fsSL https://get.docker.com | sh`
 3. Copy this folder to `/opt/logging` on the server.
-4. `cp .env.example .env` and set `LOKI_PRIVATE_IP` (this server's private IP) and a strong `GRAFANA_ADMIN_PASSWORD`.
+4. `cp .env.example .env` and fill in every value: `LOKI_PRIVATE_IP` (this server's private IP), a
+   strong `GRAFANA_ADMIN_PASSWORD`, the domain settings and the retention settings. A missing value
+   stops `docker compose` with a message naming it.
 5. `docker compose up -d`
-6. Open https://log.spdarena.online and log in. The Loki and Prometheus data sources are already
+6. Open `https://<SITE_DOMAIN>` and log in. The Loki and Prometheus data sources are already
    configured, and the **GraxArena → GraxArena API & bot** dashboard is loaded.
 
 On the API server, `deploy/.env` needs both push addresses:
@@ -83,8 +87,8 @@ sort_desc(sum by (action) (increase(telegram_updates_total[24h])))
 
 ## Operations
 
-- Retention: logs 14 days (`loki.yml` → `retention_period`); metrics 90 days or 10 GB, whichever
-  comes first (`docker-compose.yml` → `--storage.tsdb.retention.*`).
+- Retention: logs `LOKI_RETENTION_PERIOD`; metrics `PROMETHEUS_RETENTION_TIME` or `PROMETHEUS_RETENTION_SIZE`, whichever
+  comes first (all in `.env`; restart the container after changing them).
 - Update images: `docker compose pull && docker compose up -d`
 - Check Loki is receiving: `curl http://<LOKI_PRIVATE_IP>:3100/ready`
 - Check Prometheus is receiving: `curl -s 'http://<LOKI_PRIVATE_IP>:9090/api/v1/query?query=up' ; curl -s 'http://<LOKI_PRIVATE_IP>:9090/api/v1/query?query=count(http_requests_total)'`
