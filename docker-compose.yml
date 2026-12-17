@@ -1,12 +1,18 @@
 # Logging server: Loki (logs) + Prometheus (metrics) + Grafana (UI/alerts)
-# + Caddy (HTTPS)
+# + the GraxArena website (frontend) + Caddy (HTTPS for both)
 #
 # Every value comes from .env (copy .env.example); nothing is written here.
+# The frontend repo must sit next to this folder (/opt/logging + /opt/frontend):
+# its Dockerfile builds the site and its Caddyfile serves it.
 #
 # Before starting:
 #   1. cp .env.example .env   # then fill in the values
-#   2. Point the DNS A record for SITE_DOMAIN at this server's PUBLIC IP.
-#   3. docker compose up -d
+#   2. Point the DNS A records for GRAFANA_DOMAIN, SITE_DOMAIN and
+#      www.SITE_DOMAIN at this server's PUBLIC IP.
+#   3. docker compose up -d --build
+#
+# Redeploy the website after a frontend change:
+#   git -C ../frontend pull && docker compose up -d --build frontend
 
 services:
   loki:
@@ -66,18 +72,42 @@ services:
       - prometheus
     restart: unless-stopped
 
+  # Builds the website, copies it into the frontend-site volume, then exits.
+  # VITE_* values are baked into the JS at build time: rebuild after changing them.
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: ${VITE_API_URL:?set VITE_API_URL in .env}
+        VITE_TELEGRAM_BOT_URL: ${VITE_TELEGRAM_BOT_URL:?set VITE_TELEGRAM_BOT_URL in .env}
+        VITE_SUPPORT_EMAIL: ${VITE_SUPPORT_EMAIL:?set VITE_SUPPORT_EMAIL in .env}
+        # Without it the site's CSP blocks match images.
+        VITE_IMAGE_BASE_URL: ${VITE_IMAGE_BASE_URL:?set VITE_IMAGE_BASE_URL in .env}
+    restart: "no"
+    volumes:
+      - frontend-site:/output
+
   caddy:
     image: caddy:2
     ports:
       - '80:80'
       - '443:443'
-    # Read by the Caddyfile as {$SITE_DOMAIN}.
+    # Read by the Caddyfiles as {$NAME}.
     environment:
+      GRAFANA_DOMAIN: ${GRAFANA_DOMAIN:?set GRAFANA_DOMAIN in .env}
       SITE_DOMAIN: ${SITE_DOMAIN:?set SITE_DOMAIN in .env}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # The website's own Caddyfile (headers, caching, SPA routing), imported
+      # by ./Caddyfile, and the built site it serves.
+      - ../frontend/Caddyfile:/etc/caddy/frontend.Caddyfile:ro
+      - frontend-site:/srv:ro
+      # Certificates live here: keep this volume, or Let's Encrypt rate limits can hit.
       - caddy-data:/data
       - caddy-config:/config
+    # Not waiting for the frontend build: a failed build must not take Grafana
+    # offline. Caddy serves the site as soon as the build has copied it in.
     depends_on:
       - grafana
     restart: unless-stopped
@@ -86,5 +116,6 @@ volumes:
   loki-data:
   prometheus-data:
   grafana-data:
+  frontend-site:
   caddy-data:
   caddy-config:

@@ -1,4 +1,12 @@
-{$SITE_DOMAIN} {
+# HTTPS for everything on this server. {$NAME} values come from .env through
+# the caddy service in docker-compose.yml.
+
+# Grafana
+{$GRAFANA_DOMAIN} {
     encode gzip
     reverse_proxy grafana:3000
 }
+
+# The GraxArena website ({$SITE_DOMAIN} and www.{$SITE_DOMAIN}), defined in
+# the frontend repo so its headers and caching stay in one place.
+import /etc/caddy/frontend.Caddyfile

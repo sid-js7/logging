@@ -1,12 +1,20 @@
 # Logging server
 
-Loki (logs) + Prometheus (metrics) + Grafana + Caddy. UI at **https://&lt;SITE_DOMAIN&gt;**.
-Every value (domain, private IP, login, retention) comes from `.env`; see `.env.example`.
+Loki (logs) + Prometheus (metrics) + Grafana, plus the **GraxArena website** (frontend), all behind
+one Caddy. Grafana at **https://&lt;GRAFANA_DOMAIN&gt;**, website at **https://&lt;SITE_DOMAIN&gt;**.
+Every value (domains, private IP, login, retention, website build values) comes from `.env`; see
+`.env.example`.
 
 ```
 API server (backend + bot + Alloy) ──private network──► this server: Loki :3100       ──┐
-                                                                     Prometheus :9090 ──┴─► Grafana ──► Caddy :443
+                                                                     Prometheus :9090 ──┴─► Grafana ──┐
+                                                         frontend build ──► site files ──────────────┴─► Caddy :443
 ```
+
+The website is built from the frontend repo, which must be cloned **next to** this folder
+(`/opt/logging` and `/opt/frontend`). Its own `docker-compose.yml` is not used on this server (its
+Caddy would clash with this one on ports 80/443); this compose file builds it with the frontend's
+Dockerfile and serves it with the frontend's Caddyfile.
 
 - **Logs:** Alloy sends the stdout of every container on the API server to Loki.
 - **Metrics:** the backend and bot serve `/metrics` on an internal port
@@ -15,15 +23,27 @@ API server (backend + bot + Alloy) ──private network──► this server: L
 
 ## Setup
 
-1. **DNS:** create an A record for your Grafana domain (`SITE_DOMAIN`) → this server's **public** IP.
+1. **DNS:** A records for `GRAFANA_DOMAIN`, `SITE_DOMAIN` and `www.SITE_DOMAIN` → this server's
+   **public** IP.
 2. **Docker:** `curl -fsSL https://get.docker.com | sh`
-3. Copy this folder to `/opt/logging` on the server.
+3. Clone this repo to `/opt/logging` and the frontend repo to `/opt/frontend`.
 4. `cp .env.example .env` and fill in every value: `LOKI_PRIVATE_IP` (this server's private IP), a
-   strong `GRAFANA_ADMIN_PASSWORD`, the domain settings and the retention settings. A missing value
-   stops `docker compose` with a message naming it.
-5. `docker compose up -d`
-6. Open `https://<SITE_DOMAIN>` and log in. The Loki and Prometheus data sources are already
+   strong `GRAFANA_ADMIN_PASSWORD`, the domains, the retention settings and the `VITE_*` website
+   values. A missing value stops `docker compose` with a message naming it.
+5. `docker compose up -d --build`
+6. Open `https://<GRAFANA_DOMAIN>` and log in. The Loki and Prometheus data sources are already
    configured, and the **GraxArena → GraxArena API & bot** dashboard is loaded.
+7. Open `https://<SITE_DOMAIN>`: the website appears once the `frontend` build has finished
+   (`docker compose ps -a` shows it as `Exited (0)`).
+
+Redeploy the website after a frontend change (or after changing a `VITE_*` value):
+
+```
+git -C ../frontend pull
+docker compose up -d --build frontend
+```
+
+Grafana keeps running during the rebuild; a failed build leaves the previous site in place.
 
 On the API server, `deploy/.env` needs both push addresses:
 
